@@ -1,11 +1,16 @@
 package com.example.bskymd;
 
+import android.app.DownloadManager;
+import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -20,6 +25,7 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     private EditText editTextLinkPost;
     private Button button_download;
     private TextView text_view_ph;
+    private ProgressBar progressBar;
 
     private static final String TAG = "MyActivity";
 
@@ -35,29 +41,30 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
         editTextLinkPost = findViewById(R.id.editTextLinkPost);
         button_download = findViewById(R.id.button_download);
         text_view_ph = findViewById(R.id.textViewLink);
-
+        progressBar = findViewById(R.id.progressBar);
 
         handleIncomingIntent(getIntent());
 
-        button_download.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
+        button_download.setOnClickListener(v -> {
 
-                String link = editTextLinkPost.getText().toString().trim();
+            String link = editTextLinkPost.getText().toString().trim();
 
-                if (link.isEmpty()) {
-                    Toast.makeText(
-                            MainActivity.this,
-                            "Link não pode ser vazio",
-                            Toast.LENGTH_LONG
-                    ).show();
-                }
-                else {
-                    startDownloadFlow(link);
-                }
-
+            if (link.isEmpty()) {
+                Toast.makeText(
+                        MainActivity.this,
+                        "Link não pode ser vazio",
+                        Toast.LENGTH_LONG
+                ).show();
             }
+            else {
+                startDownloadFlow(link);
+            }
+
         });
+
+        if (savedInstanceState == null) {
+            handleIncomingIntent(getIntent());
+        }
     }
 
     @Override
@@ -99,12 +106,13 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     // de carregamento e invoca resolver.resolveAsync(...),
     // garantindo que os callbacks atualizem a tela via runOnUiThread(...).
     private void startDownloadFlow(String rawInput) {
-        PostUrlParser.ParsedPost parse = PostUrlParser.parse(rawInput);
-        if (parse != null) {
-            text_view_ph.setText("actor: "+parse.getActor() + "|| rkey: "+parse.getRkey());
-            setLoadingState(true, "Resolvendo...");
-            resolver.resolveAsync(parse.getActor(), parse.getRkey(), this);
+        PostUrlParser.ParsedPost parsed = PostUrlParser.parse(rawInput);
+        if (parsed != null) {
+            text_view_ph.setText("actor: "+parsed.getActor() + "|| rkey: "+parsed.getRkey());
+            return;
         }
+        setLoadingState(true, "Resolvendo...");
+        resolver.resolveAsync(parsed.getActor(), parsed.getRkey(), this);
 
     }
 
@@ -112,7 +120,9 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     // Controla setEnabled(!isLoading) no botão, alterna
     // View.VISIBLE / View.GONE no ProgressBar e atualiza o TextView.
     private void setLoadingState(boolean isLoading, String statusMessage) {
-
+        button_download.setEnabled(!isLoading);
+        progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+        text_view_ph.setText(statusMessage);
     }
 
 
@@ -120,7 +130,20 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     // video/mp4, destino em Environment.DIRECTORY_MOVIES e
     // enfileira no DownloadManager nativo.
     private void enqueueDownload(VideoResult result) {
+        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(result.getDownloadUrl()));
+        request.setTitle(result.getFileName());
+        request.setDescription("Baixando vídeo do Bluesky");
+        request.setMimeType("video/mp4");
+        request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        request.setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_MOVIES,
+                "Bluesky/" + result.getFileName()
+        );
 
+        DownloadManager downloadManager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (downloadManager != null) {
+            downloadManager.enqueue(request);
+        }
     }
 
     @Override
@@ -141,4 +164,6 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
             setLoadingState(false, "Erro: " + erro.getUserMessage());
         });
     }
+
+
 }

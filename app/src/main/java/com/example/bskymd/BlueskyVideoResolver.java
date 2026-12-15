@@ -1,13 +1,18 @@
 package com.example.bskymd;
 
-import org.json.JSONException;
+import android.text.style.EasyEditSpan;
+
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.lang.ref.Cleaner;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-
-import kotlin.jvm.Throws;
 
 public class BlueskyVideoResolver {
     // Encapsula o ExecutorService, toda a comunicação HTTP e a
@@ -86,14 +91,36 @@ public class BlueskyVideoResolver {
     // Se actor não começar com "did:", consulta
     // com.atproto.identity.resolveHandle e extrai o "did".
     private String resolveHandleToDid(String handle) {
-        return null;
+        try {
+            String encodedHandle = URLEncoder.encode(handle, "UTF-8");
+            String url = "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=" + encodedHandle;
+            JSONObject json = httpGetJson(url);
+            if (json == null) {
+                return null;
+            }
+            String resolveDid = json.optString("did", null);
+            return resolveDid.isEmpty() ? null : resolveDid;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
 
     // Consulta com.atproto.repo.getRecord e retorna o
     // JSONObject do registro (ou null se o status HTTP não for 200).
     private JSONObject fetchPostRecord(String did, String rkey) {
-        return null;
+        try {
+            String encodedDid = URLEncoder.encode(did, StandardCharsets.UTF_8);
+            String encodedRkey = URLEncoder.encode(rkey, StandardCharsets.UTF_8);
+            String url = "https://public.api.bsky.app/xrpc/com.atproto.repo.getRecord"
+                    + "?repo=" + encodedDid
+                    + "&collection=app.bsky.feed.post"
+                    + "&rkey=" + encodedRkey;
+            JSONObject json = httpGetJson(url);
+            return json;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // Avalia embed.optString("$type"):
@@ -188,20 +215,90 @@ public class BlueskyVideoResolver {
     // (ou .well-known/did.json para did:web:) e lê o serviceEndpoint
     // do PDS do dono real do vídeo.
     private String resolvePdsEndpoint(String did) {
+        String docUrl;
+        if (did.startsWith("did:plc:")) {
+            docUrl = "https://plc.directory/" + did;
+        } else if (did.startsWith("did:web:")) {
+            String domain = did.substring("did:web:".length()).replace("%3A", ":");
+            docUrl = "https://" + domain + "/.well-known/did.json";
+        } else {
+            return null;
+        }
+
+        JSONObject didDoc = httpGetJson(docUrl);
+        if (didDoc == null) {
+            return null;
+        }
+
+        JSONArray services = didDoc.optJSONArray("service");
+        if (services == null) {
+            return null;
+        }
+
+        for (int i = 0; i < services.length(); i++) {
+            JSONObject service = services.optJSONObject(i);
+            if (service == null) continue;
+
+            String id = service.optString("id");
+            String type = service.optString("type");
+            if ("#atproto_pds".equals(id) || "AtprotoPersonalDataServer".equals(type)) {
+                String endpoint = service.optString("serviceEndpoint", "");
+                if (!endpoint.isEmpty()) {
+                    return endpoint.endsWith("/")
+                            ? endpoint.substring(0, endpoint.length() - 1)
+                            : endpoint;
+                }
+            }
+        }
+
         return null;
     }
 
 
     // Monta a URL completa de com.atproto.sync.getBlob.
     private String buildBlobURl(String pdsEndpoint, String did, String cid) {
-        return null;
+        try {
+            String encodedDid = URLEncoder.encode(did, StandardCharsets.UTF_8);
+            String encodedCid = URLEncoder.encode(cid, StandardCharsets.UTF_8);
+            return pdsEndpoint + "/xrpc/com.atproto.sync.getBlob?did=" + encodedDid + "&cid=" + encodedCid;
+        } catch (Exception e) {
+            return pdsEndpoint + "/xrpc/com.atproto.sync.getBlob?did=" + did + "&cid=" + cid;
+        }
     }
 
 
     // Abre a HttpURLConnection, configura timeouts, valida
     // o código HTTP e converte o stream de resposta em JSONObject.
     private JSONObject httpGetJson(String urlString) {
-        return null;
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlString);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("Accept", "application/json");
+
+            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+
+            StringBuilder response = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    response.append(line);
+                }
+            }
+            return new JSONObject(response.toString());
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
     }
 
 
