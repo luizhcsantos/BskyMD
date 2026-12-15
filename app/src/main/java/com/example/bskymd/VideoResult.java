@@ -4,11 +4,14 @@ public class VideoResult {
 
     // Objeto imutável que transporta os metadados
     // prontos para o DownloadManager.
-    private String downloadUrl;
-    private String fileName;
-    private boolean isGif;
+    private final String downloadUrl;
+    private final String fileName;
+    private final boolean isGif;
 
-    public VideoResult() {
+    public VideoResult(String externalUri, String fileNAme, boolean b) {
+        this.downloadUrl = externalUri;
+        this.fileName = fileNAme;
+        this.isGif = b;
     }
 
     public String getDownloadUrl() {

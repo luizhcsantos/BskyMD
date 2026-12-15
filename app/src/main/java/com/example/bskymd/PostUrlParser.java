@@ -23,7 +23,7 @@ public class PostUrlParser {
     // localizar bsky.app/profile/{actor}/post/{rkey} e retorna
     // um ParsedPost (ou null se o link for inválido).
     public static ParsedPost parse(String rawText) {
-        if (rawText.trim().isEmpty() || rawText == null) {
+        if (rawText == null || rawText.trim().isEmpty()) {
             return null;
         }
 

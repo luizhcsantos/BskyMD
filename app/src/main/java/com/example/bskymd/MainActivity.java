@@ -15,13 +15,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import java.util.Arrays;
 import java.util.Objects;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements VideoResolveCallback {
 
     private EditText editTextLinkPost;
     private Button button_download;
     private TextView text_view_ph;
-
-    private VideoResolveCallback callback;
 
     private static final String TAG = "MyActivity";
 
@@ -38,11 +36,13 @@ public class MainActivity extends AppCompatActivity {
         button_download = findViewById(R.id.button_download);
         text_view_ph = findViewById(R.id.textViewLink);
 
+
+        handleIncomingIntent(getIntent());
+
         button_download.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
 
-                handleIncomingIntent(getIntent());
                 String link = editTextLinkPost.getText().toString().trim();
 
                 if (link.isEmpty()) {
@@ -51,6 +51,9 @@ public class MainActivity extends AppCompatActivity {
                             "Link não pode ser vazio",
                             Toast.LENGTH_LONG
                     ).show();
+                }
+                else {
+                    startDownloadFlow(link);
                 }
 
             }
@@ -73,11 +76,14 @@ public class MainActivity extends AppCompatActivity {
                 + " | Type: " + intent.getType()
                 + " | Extras: " + intent.getExtras());
 
-        if (Objects.equals(intent.getType(), Intent.ACTION_SEND)) {
-            String rawInput = Intent.EXTRA_TEXT;
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && intent.getType() != null && intent.getType().startsWith("text/")) {
+            String rawInput = intent.getStringExtra(Intent.EXTRA_TEXT);
             Log.i(TAG, "teste");
-            editTextLinkPost.setText(Intent.EXTRA_TEXT);
-            startDownloadFlow(rawInput);
+            if (rawInput != null) {
+                editTextLinkPost.setText(intent.getStringExtra(Intent.EXTRA_TEXT));
+                startDownloadFlow(rawInput);
+            }
+
         }
     }
 
@@ -94,8 +100,12 @@ public class MainActivity extends AppCompatActivity {
     // garantindo que os callbacks atualizem a tela via runOnUiThread(...).
     private void startDownloadFlow(String rawInput) {
         PostUrlParser.ParsedPost parse = PostUrlParser.parse(rawInput);
-        text_view_ph.setText("actor: "+parse.getActor() + "|| rkey: "+parse.getRkey());
-        //resolver.resolveAsync(parse.getActor(), parse.getRkey(), VideoResolveCallback);
+        if (parse != null) {
+            text_view_ph.setText("actor: "+parse.getActor() + "|| rkey: "+parse.getRkey());
+            setLoadingState(true, "Resolvendo...");
+            resolver.resolveAsync(parse.getActor(), parse.getRkey(), this);
+        }
+
     }
 
 
@@ -111,5 +121,24 @@ public class MainActivity extends AppCompatActivity {
     // enfileira no DownloadManager nativo.
     private void enqueueDownload(VideoResult result) {
 
+    }
+
+    @Override
+    public void onSuccess(VideoResult result) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                Log.w(TAG, "Activity já finalizada, ignorando callback onSuccess.");
+                setLoadingState(false, "Download iniciado...");
+                enqueueDownload(result);
+            }
+        });
+    }
+
+    @Override
+    public void onError(ResolveError erro) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            setLoadingState(false, "Erro: " + erro.getUserMessage());
+        });
     }
 }

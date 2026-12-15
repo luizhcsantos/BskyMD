@@ -6,7 +6,7 @@ public interface VideoResolveCallback {
     // o BlueskyVideoResolver e a MainActivity.
 
     // Notifica que a URL final do .mp4 está pronta para download.
-    void onSucess(VideoResult result);
+    void onSuccess(VideoResult result);
 
     // Notifica qualquer falha de validação, rede ou
     // ausência de vídeo no post.
