@@ -135,7 +135,7 @@ public class BlueskyVideoResolver {
             case "app.bsky.embed.video":
                 return extractBlobVideo(authorDid, embed);
 
-            case "app.bsky.record": {
+            case "app.bsky.embed.record": {
                 JSONObject record = embed.optJSONObject("record");
                 String uri = (record != null) ? record.optString("uri", "") : "";
                 return followAtUri(uri, depth);

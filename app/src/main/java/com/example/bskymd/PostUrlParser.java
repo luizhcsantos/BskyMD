@@ -45,7 +45,7 @@ public class PostUrlParser {
             return null;
 
 
-        return new ParsedPost(cleanActor, rkey);
+        return new ParsedPost(notmalizedActor, rkey);
     }
 
     static class ParsedPost {

@@ -43,7 +43,7 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
         text_view_ph = findViewById(R.id.textViewLink);
         progressBar = findViewById(R.id.progressBar);
 
-        handleIncomingIntent(getIntent());
+        //handleIncomingIntent(getIntent());
 
         button_download.setOnClickListener(v -> {
 
@@ -107,8 +107,8 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     // garantindo que os callbacks atualizem a tela via runOnUiThread(...).
     private void startDownloadFlow(String rawInput) {
         PostUrlParser.ParsedPost parsed = PostUrlParser.parse(rawInput);
-        if (parsed != null) {
-            text_view_ph.setText("actor: "+parsed.getActor() + "|| rkey: "+parsed.getRkey());
+        if (parsed == null) {
+            text_view_ph.setText(ResolveError.INVALID_URL.getUserMessage());
             return;
         }
         setLoadingState(true, "Resolvendo...");
@@ -150,10 +150,11 @@ public class MainActivity extends AppCompatActivity implements VideoResolveCallb
     public void onSuccess(VideoResult result) {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) {
-                Log.w(TAG, "Activity já finalizada, ignorando callback onSuccess.");
                 setLoadingState(false, "Download iniciado...");
                 enqueueDownload(result);
             }
+
+            Log.w(TAG, "Activity já finalizada, ignorando callback onSuccess.");
         });
     }
 
